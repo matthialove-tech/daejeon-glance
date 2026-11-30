@@ -23,7 +23,8 @@ DAYS = 7  # 최근 며칠치 기사를 모을지
 # 분야별 검색어. 검색어를 늘리거나 빼려면 여기만 고치면 된다.
 CATEGORIES = [
     ("incident", "사건·사고", ["대전 사고", "대전 화재", "대전 경찰 검거", "대전 사건", "대전 교통사고", "대전 숨져"]),
-    ("politics", "시사·행정", ["대전시", "대전시의회", "대전시장", "대전 구청장", "대전교육청", "대전 국회의원"]),
+    ("politics", "정치", ["대전 정치", "대전 국회의원", "대전시의회", "대전 민주당", "대전 국민의힘", "대전 선거"]),
+    ("admin", "행정", ["대전시", "대전시장", "대전 구청장", "대전교육청", "대전 행정", "대전 시정"]),
     ("economy", "경제·개발", ["대전 경제", "대전 개발", "대전 아파트", "대전 트램", "대덕특구", "대전 기업"]),
     ("culture", "연예·문화", ["대전 연예인", "대전 공연", "대전 콘서트", "대전 촬영", "대전 전시", "대전예술의전당"]),
     ("event", "행사·축제", ["대전 축제", "대전 행사", "대전 박람회", "대전 페스티벌", "대전 0시 축제", "대전 개최"]),
@@ -51,7 +52,8 @@ RULES = [
     ("culture", r"공연|콘서트|연예|배우|가수|아이돌|드라마|영화|촬영|(?<!대)전시|뮤지컬|예술|미술관|박물관|무용|오케스트라|연극|문화원|도서", None),
     ("trend", r"성심당|맛집|핫플|팝업|빵|인기|화제|오픈런|줄서|명소|카페|여행|관광객|SNS|MZ", None),
     ("economy", r"경제|기업|아파트|분양|부동산|집값|트램|개발|투자|산업|일자리|창업|예산|특구|상권|소상공인|매출|공사|착공|준공|재개발", None),
-    ("politics", r"시장|시의회|의원|구청장|교육감|국회|선거|정당|민주당|국민의힘|정책|조례|행정|시정|국정", None),
+    ("politics", r"(?<!한)의원|시의회|구의회|국회|선거|정당|민주당|국민의힘|조국혁신당|개혁신당|진보당|후보|출마|공천|경선|당원|시당|도당|여야|여당|야당|정치|대통령|국정감사|국감|탄핵", None),
+    ("admin", r"시장|구청장|교육감|교육청|시청|구청|정책|조례|행정|시정|공무원|민원", None),
 ]
 RULES = [(k, re.compile(a), re.compile(b) if b else None) for k, a, b in RULES]
 
@@ -60,8 +62,8 @@ def classify(title, fallback):
     for key, yes, no in RULES:
         if yes.search(title) and not (no and no.search(title)):
             return key
-    # 사건·사고 검색에 걸렸지만 예방·점검 기사이면 시사·행정으로 보낸다
-    return "politics" if fallback == "incident" else fallback
+    # 사건·사고 검색에 걸렸지만 예방·점검 기사이면 행정으로 보낸다
+    return "admin" if fallback == "incident" else fallback
 
 
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
@@ -129,6 +131,33 @@ def national_trends():
     return out
 
 
+# 대전 날씨: Open-Meteo(무료·열쇠 없음). 대전시청 근처 좌표.
+LAT, LON = 36.3504, 127.3845
+
+
+def weather():
+    base = f"latitude={LAT}&longitude={LON}&timezone=Asia%2FSeoul"
+    out = {}
+    try:
+        w = json.loads(fetch("https://api.open-meteo.com/v1/forecast?" + base
+            + "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,precipitation,is_day"
+            + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=5&wind_speed_unit=ms"))
+        c, d = w["current"], w["daily"]
+        out["now"] = {"temp": c["temperature_2m"], "feel": c["apparent_temperature"], "hum": c["relative_humidity_2m"],
+                      "code": c["weather_code"], "wind": c["wind_speed_10m"], "rain": c["precipitation"], "day": c["is_day"], "time": c["time"]}
+        out["days"] = [{"date": d["time"][i], "code": d["weather_code"][i], "max": d["temperature_2m_max"][i],
+                        "min": d["temperature_2m_min"][i], "pop": d["precipitation_probability_max"][i]} for i in range(len(d["time"]))]
+    except Exception as e:
+        print(f"  ! 날씨: {e}", file=sys.stderr)
+        return None
+    try:
+        a = json.loads(fetch("https://air-quality-api.open-meteo.com/v1/air-quality?" + base + "&current=pm10,pm2_5"))["current"]
+        out["air"] = {"pm10": a["pm10"], "pm25": a["pm2_5"]}
+    except Exception as e:
+        print(f"  ! 미세먼지: {e}", file=sys.stderr)
+    return out
+
+
 def main():
     now = datetime.now(KST)
     cutoff = int((now - timedelta(days=DAYS)).timestamp())
@@ -136,7 +165,9 @@ def main():
     with ThreadPoolExecutor(max_workers=6) as ex:
         results = list(ex.map(lambda j: (j[0], news_search(j[1])), jobs))
         trends_future = ex.submit(national_trends)
+        weather_future = ex.submit(weather)
         trends = trends_future.result()
+        wx = weather_future.result()
 
     seen = {}
     for key, items in results:
@@ -201,6 +232,7 @@ def main():
         "articles": articles,
         "keywords": keywords,
         "trends": trends,
+        "weather": wx,
     }
     (HERE / "data.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     tpl = (HERE / "template.html").read_text(encoding="utf-8")

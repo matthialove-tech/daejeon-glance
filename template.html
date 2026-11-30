@@ -12,7 +12,7 @@
 :root{
   --bg:#f3f5f6; --panel:#ffffff; --ink:#15212b; --muted:#5d6b76; --line:#dde3e7;
   --accent:#0f6e8c; --accent-soft:#e1f0f5; --rise:#c2410c;
-  --c-incident:#c0392b; --c-politics:#2f5d9e; --c-economy:#1d7a5a; --c-culture:#8e44ad;
+  --c-incident:#c0392b; --c-politics:#2f5d9e; --c-admin:#4f7a78; --c-economy:#1d7a5a; --c-culture:#8e44ad;
   --c-event:#d17a00; --c-trend:#c2185b; --c-sports:#0f6e8c;
   --f-display:"Do Hyeon","IBM Plex Sans KR",system-ui,sans-serif;
   --f-body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
@@ -21,7 +21,7 @@
 @media (prefers-color-scheme:dark){:root{
   --bg:#0f161b; --panel:#172129; --ink:#e6edf1; --muted:#93a3ae; --line:#26343e;
   --accent:#4fb3d4; --accent-soft:#16323d; --rise:#fb923c;
-  --c-incident:#ef6b5d; --c-politics:#6f9be0; --c-economy:#4cc192; --c-culture:#bb86d6;
+  --c-incident:#ef6b5d; --c-politics:#6f9be0; --c-admin:#86bdb9; --c-economy:#4cc192; --c-culture:#bb86d6;
   --c-event:#f0a640; --c-trend:#ef6fa3; --c-sports:#4fb3d4; color-scheme:dark}}
 *{box-sizing:border-box}
 html,body{margin:0}
@@ -47,6 +47,26 @@ h1 small{font:500 13px var(--f-body);color:var(--muted);margin-left:10px;letter-
 .chip .l{font-size:12.5px;color:var(--muted)}
 .chip .new{font-size:11.5px;color:var(--cc)}
 .chip[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--cc,var(--accent))}
+
+/* 날씨 띠 */
+.wx{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px}
+.wx .now{display:flex;align-items:center;gap:12px}
+.wx .ic{font-size:34px;line-height:1}
+.wx .tp{font:400 36px/1 var(--f-display);font-variant-numeric:tabular-nums}
+.wx .ds{display:flex;flex-direction:column;font-size:12.5px;color:var(--muted)}
+.wx .ds b{color:var(--ink);font-size:14px;font-weight:600}
+.wx .air{display:flex;gap:8px}
+.wx .air span{border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-size:12.5px;color:var(--muted);display:flex;flex-direction:column;line-height:1.3}
+.wx .air b{font-weight:600}
+.g1{color:#1d6fb8}.g2{color:#1d7a5a}.g3{color:#c2410c}.g4{color:#b91c1c}
+@media (prefers-color-scheme:dark){.g1{color:#6fb1ec}.g2{color:#4cc192}.g3{color:#fb923c}.g4{color:#f87171}}
+.wx .fc{display:flex;gap:6px;margin-left:auto}
+.wx .fc div{text-align:center;font-size:12px;color:var(--muted);min-width:54px;padding:2px 4px;line-height:1.35}
+.wx .fc .d{color:var(--ink);font-weight:600}
+.wx .fc .i{font-size:20px}
+.wx .fc .p{color:var(--c-politics)}
+.wx .src{font-size:11px;color:var(--muted);width:100%;margin-top:-6px}
+@media (max-width:700px){.wx .fc{margin-left:0;width:100%;justify-content:space-between}.wx .fc > div{min-width:0;flex:1}}
 
 .main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start}
 @media (max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
@@ -82,7 +102,7 @@ ol.tr .v{margin-left:auto;font-size:11.5px;color:var(--muted);font-variant-numer
 @media (max-width:560px){
   h1 small{display:block;margin:8px 0 0}
   .controls{width:100%} #q{flex:1;width:auto}
-  .strip{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  .strip{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
   .chip{padding:7px 8px}
   .chip .n{font-size:20px}
   .chip .l{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -106,6 +126,7 @@ ol.tr .v{margin-left:auto;font-size:11.5px;color:var(--muted);font-variant-numer
     </div>
   </header>
   <div id="stale" class="stale" hidden></div>
+  <section class="wx" id="wx" aria-label="대전 날씨" hidden></section>
   <div class="strip" id="strip"></div>
   <div class="main">
     <div class="grid" id="grid"></div>
@@ -210,6 +231,40 @@ function renderSide(){
   }
 }
 
+const WX = {0:["☀️","맑음"],1:["🌤️","대체로 맑음"],2:["⛅","구름 조금"],3:["☁️","흐림"],45:["🌫️","안개"],48:["🌫️","안개"],
+  51:["🌦️","약한 이슬비"],53:["🌦️","이슬비"],55:["🌧️","이슬비"],56:["🌧️","어는 이슬비"],57:["🌧️","어는 이슬비"],
+  61:["🌧️","약한 비"],63:["🌧️","비"],65:["🌧️","강한 비"],66:["🌧️","어는 비"],67:["🌧️","어는 비"],
+  71:["🌨️","약한 눈"],73:["🌨️","눈"],75:["❄️","많은 눈"],77:["🌨️","싸락눈"],80:["🌦️","소나기"],81:["🌧️","소나기"],82:["⛈️","강한 소나기"],
+  85:["🌨️","눈 소나기"],86:["❄️","강한 눈 소나기"],95:["⛈️","뇌우"],96:["⛈️","우박 뇌우"],99:["⛈️","우박 뇌우"]};
+function wxOf(code, night){ const w = WX[code] || ["🌡️","-"]; return night && code <= 1 ? ["🌙", w[1]] : w; }
+function grade(v, cut){ if (v == null) return ["-",""]; let i = cut.findIndex(c => v <= c); if (i < 0) i = 3; return [["좋음","보통","나쁨","매우 나쁨"][i], "g"+(i+1)]; }
+function renderWeather(){
+  const W = DATA.weather; if (!W || !W.now) return;
+  const box = $("#wx"); box.hidden = false;
+  const n = W.now, [ic, label] = wxOf(n.code, !n.day), r = v => Math.round(v);
+  const nowBox = el("div","now");
+  const ds = el("div","ds"); ds.append(el("b","",`대전 ${label}`), el("span","",`체감 ${r(n.feel)}° · 습도 ${n.hum}% · 바람 ${n.wind.toFixed(1)}m/s`));
+  if (W.days && W.days[0]) ds.append(el("span","",`오늘 ${r(W.days[0].min)}° / ${r(W.days[0].max)}° · 비 올 확률 ${W.days[0].pop ?? 0}%`));
+  nowBox.append(el("span","ic",ic), el("span","tp",`${r(n.temp)}°`), ds);
+  box.append(nowBox);
+  if (W.air){
+    const air = el("div","air");
+    for (const [name, v, cut] of [["미세먼지", W.air.pm10, [30,80,150]], ["초미세먼지", W.air.pm25, [15,35,75]]]){
+      const [g, cls] = grade(v, cut); const s = el("span"); s.append(document.createTextNode(name), el("b", cls, g)); air.append(s);
+    }
+    box.append(air);
+  }
+  const fc = el("div","fc"); const dn = ["일","월","화","수","목","금","토"];
+  (W.days || []).slice(1,5).forEach((d, i) => {
+    const c = el("div");
+    c.append(el("div","d", i===0 ? "내일" : `${dn[new Date(d.date+"T00:00:00Z").getUTCDay()]}요일`), el("div","i",wxOf(d.code)[0]), el("div","",`${r(d.min)}° / ${r(d.max)}°`));
+    if (d.pop >= 30) c.append(el("div","p",`비 ${d.pop}%`));
+    fc.append(c);
+  });
+  box.append(fc);
+  box.append(el("div","src",`날씨 ${n.time.slice(11,16)} 기준 · Open-Meteo 자료라 기상청 발표와 조금 다를 수 있습니다`));
+}
+
 document.querySelectorAll(".seg button").forEach(b => b.onclick = () => {
   S.h = +b.dataset.h;
   document.querySelectorAll(".seg button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
@@ -222,6 +277,7 @@ if (now() - DATA.updatedTs > 3*3600){
   const s = $("#stale"); s.hidden = false;
   s.textContent = `마지막으로 모은 때가 ${ago(DATA.updatedTs)}입니다. 맥이 꺼져 있었거나 인터넷이 끊겼을 수 있습니다.`;
 }
+renderWeather();
 renderSide();
 render();
 </script>
